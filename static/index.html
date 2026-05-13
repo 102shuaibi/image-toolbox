@@ -1,0 +1,185 @@
+﻿<!DOCTYPE html>
+<html lang=\"zh-CN\">
+<head>
+    <meta charset=\"UTF-8\">
+    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">
+    <title>智能图像处理工具箱</title>
+    <style>
+        body { font-family: sans-serif; margin: 20px; }
+        .module { border: 1px solid #ccc; padding: 10px; margin: 10px 0; }
+        img { max-width: 100%; max-height: 300px; margin: 5px; }
+        .row { display: flex; gap: 10px; flex-wrap: wrap; }
+        canvas { border: 1px solid #000; }
+        button { margin: 5px; }
+    </style>
+</head>
+<body>
+    <h1>智能图像处理工具箱 (Web 版)</h1>
+
+    <div class=\"module\">
+        <h2>模块1：基础操作</h2>
+        <input type=\"file\" id=\"m1-file\"><br>
+        <button onclick=\"m1Info()\">获取信息</button>
+        <div id=\"m1-info\"></div>
+        裁剪: X<input type=\"number\" id=\"m1-x\" value=\"0\"> Y<input type=\"number\" id=\"m1-y\" value=\"0\">
+        W<input type=\"number\" id=\"m1-w\" value=\"100\"> H<input type=\"number\" id=\"m1-h\" value=\"100\">
+        <button onclick=\"m1Crop()\">裁剪</button>
+        填充: R<input type=\"number\" id=\"m1-r\" value=\"255\"> G<input type=\"number\" id=\"m1-g\" value=\"255\"> B<input type=\"number\" id=\"m1-b\" value=\"255\">
+        <button onclick=\"m1Fill()\">填充</button>
+        <div><img id=\"m1-result\"></div>
+    </div>
+
+    <div class=\"module\">
+        <h2>模块2：几何变换</h2>
+        <input type=\"file\" id=\"m2-file\"><br>
+        类型: <select id=\"m2-type\"><option value=\"scale\">缩放</option><option value=\"rotate\">旋转</option><option value=\"flip\">翻转</option><option value=\"translate\">平移</option></select>
+        值: <input type=\"number\" id=\"m2-value\" value=\"0.5\" step=\"0.1\">
+        <button onclick=\"m2Transform()\">执行变换</button>
+        滤波: <select id=\"m2-filter\"><option value=\"mean\">均值</option><option value=\"gaussian\">高斯</option><option value=\"median\">中值</option></select>
+        核大小: <input type=\"number\" id=\"m2-ksize\" value=\"5\">
+        <button onclick=\"m2Filter()\">应用滤波</button>
+        <div><img id=\"m2-result\"></div>
+    </div>
+
+    <div class=\"module\">
+        <h2>模块4：直方图均衡化</h2>
+        <input type=\"file\" id=\"m4-file\"><br>
+        模式: <select id=\"m4-mode\"><option value=\"gray\">灰度</option><option value=\"color\">彩色(Y通道)</option></select>
+        <button onclick=\"m4Equalize()\">均衡化</button>
+        <div><img id=\"m4-result\"></div>
+    </div>
+
+    <div class=\"module\">
+        <h2>模块5：背景替换 (GrabCut)</h2>
+        <input type=\"file\" id=\"m5-file\"><br>
+        矩形: X<input type=\"number\" id=\"m5-x\" value=\"50\"> Y<input type=\"number\" id=\"m5-y\" value=\"50\">
+        W<input type=\"number\" id=\"m5-w\" value=\"200\"> H<input type=\"number\" id=\"m5-h\" value=\"200\">
+        <button onclick=\"m5Grabcut()\">抠图并换白底</button>
+        <div><img id=\"m5-result\"></div>
+    </div>
+
+    <div class=\"module\">
+        <h2>模块6：物品计数</h2>
+        <input type=\"file\" id=\"m6-file\"><br>
+        方法: <select id=\"m6-method\"><option value=\"otsu\">大津法</option><option value=\"adaptive\">自适应</option><option value=\"hsv\">HSV绿</option></select>
+        最小面积: <input type=\"number\" id=\"m6-min\" value=\"100\"> 最大面积: <input type=\"number\" id=\"m6-max\" value=\"5000\">
+        <button onclick=\"m6Count()\">计数</button>
+        <div id=\"m6-count\"></div>
+        <div><img id=\"m6-result\"></div>
+    </div>
+
+    <div class=\"module\">
+        <h2>创意任务：绿视率</h2>
+        <input type=\"file\" id=\"gv-file\"><br>
+        <button onclick=\"greenView()\">计算绿视率</button>
+        <div id=\"gv-percent\"></div>
+        <div><img id=\"gv-result\"></div>
+    </div>
+
+    <script>
+        const apiBase = \"/api\";
+
+        async function uploadAndProcess(endpoint, formData, imgId) {
+            const res = await fetch(apiBase + endpoint, { method: 'POST', body: formData });
+            const data = await res.json();
+            if (data.image_base64) {
+                document.getElementById(imgId).src = 'data:image/jpeg;base64,' + data.image_base64;
+            }
+            return data;
+        }
+
+        function getFile(id) {
+            const inp = document.getElementById(id);
+            return inp.files[0];
+        }
+
+        // 模块1
+        async function m1Info() {
+            const file = getFile('m1-file'); if (!file) return;
+            const form = new FormData(); form.append('file', file);
+            const res = await fetch(apiBase + '/module1/info', { method:'POST', body:form });
+            const info = await res.json();
+            document.getElementById('m1-info').innerText = JSON.stringify(info, null, 2);
+        }
+        async function m1Crop() {
+            const file = getFile('m1-file'); if (!file) return;
+            const form = new FormData(); form.append('file', file);
+            form.append('x', document.getElementById('m1-x').value);
+            form.append('y', document.getElementById('m1-y').value);
+            form.append('w', document.getElementById('m1-w').value);
+            form.append('h', document.getElementById('m1-h').value);
+            await uploadAndProcess('/module1/crop', form, 'm1-result');
+        }
+        async function m1Fill() {
+            const file = getFile('m1-file'); if (!file) return;
+            const form = new FormData(); form.append('file', file);
+            form.append('x', document.getElementById('m1-x').value);
+            form.append('y', document.getElementById('m1-y').value);
+            form.append('w', document.getElementById('m1-w').value);
+            form.append('h', document.getElementById('m1-h').value);
+            form.append('r', document.getElementById('m1-r').value);
+            form.append('g', document.getElementById('m1-g').value);
+            form.append('b', document.getElementById('m1-b').value);
+            await uploadAndProcess('/module1/fill', form, 'm1-result');
+        }
+
+        // 模块2
+        async function m2Transform() {
+            const file = getFile('m2-file'); if (!file) return;
+            const form = new FormData(); form.append('file', file);
+            form.append('type', document.getElementById('m2-type').value);
+            form.append('value', document.getElementById('m2-value').value);
+            await uploadAndProcess('/module2/transform', form, 'm2-result');
+        }
+        async function m2Filter() {
+            const file = getFile('m2-file'); if (!file) return;
+            const form = new FormData(); form.append('file', file);
+            form.append('filter_type', document.getElementById('m2-filter').value);
+            form.append('ksize', document.getElementById('m2-ksize').value);
+            await uploadAndProcess('/module2/filter', form, 'm2-result');
+        }
+
+        // 模块4
+        async function m4Equalize() {
+            const file = getFile('m4-file'); if (!file) return;
+            const form = new FormData(); form.append('file', file);
+            form.append('mode', document.getElementById('m4-mode').value);
+            await uploadAndProcess('/module4/equalize', form, 'm4-result');
+        }
+
+        // 模块5
+        async function m5Grabcut() {
+            const file = getFile('m5-file'); if (!file) return;
+            const form = new FormData(); form.append('file', file);
+            form.append('x', document.getElementById('m5-x').value);
+            form.append('y', document.getElementById('m5-y').value);
+            form.append('w', document.getElementById('m5-w').value);
+            form.append('h', document.getElementById('m5-h').value);
+            await uploadAndProcess('/module5/grabcut', form, 'm5-result');
+        }
+
+        // 模块6
+        async function m6Count() {
+            const file = getFile('m6-file'); if (!file) return;
+            const form = new FormData(); form.append('file', file);
+            form.append('method', document.getElementById('m6-method').value);
+            form.append('min_area', document.getElementById('m6-min').value);
+            form.append('max_area', document.getElementById('m6-max').value);
+            const data = await uploadAndProcess('/module6/count', form, 'm6-result');
+            if (typeof data.count !== 'undefined') {
+                document.getElementById('m6-count').innerText = '计数：' + data.count;
+            }
+        }
+
+        // 绿视率
+        async function greenView() {
+            const file = getFile('gv-file'); if (!file) return;
+            const form = new FormData(); form.append('file', file);
+            const data = await uploadAndProcess('/creative/green_view', form, 'gv-result');
+            if (typeof data.green_percent !== 'undefined') {
+                document.getElementById('gv-percent').innerText = '绿视率：' + data.green_percent + '%';
+            }
+        }
+    </script>
+</body>
+</html>
